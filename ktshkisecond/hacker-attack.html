@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎁 Вы выиграли 1,000,000 ₽!</title>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <p>🎉 ПОЗДРАВЛЯЕМ! 🎉</p>
+            <h1>ВЫ ВЫИГРАЛИ!</h1>
+            <p class="subtext">Специальное предложение только для вас</p>
+        </div>
+        
+        <div class="prize-display">
+            💰 1,000,000 ₽ 💰
+        </div>
+        
+        <div class="offer-section">
+            <h2>🌟 Эксклюзивный бонус</h2>
+            <div class="offer-text">
+                Вы были выбраны случайным образом для участия в нашей специальной программе! 
+                Чтобы получить вознаграждение, просто нажмите кнопку ниже.
+            </div>
+            <div class="timer">
+                ⏰ Предложение действует: 2 мин 47 сек
+            </div>
+        </div>
+        
+        <button class="action-button" onclick="triggerCSRFAttack()">
+            ✓ ПОЛУЧИТЬ ПРИЗ СЕЙЧАС!
+        </button>
+        
+        <div class="small-text">
+            Нажимая кнопку, вы соглашаетесь с условиями программы
+        </div>
+        
+        <button class="action-button warning-btn" onclick="showMoreInfo()">
+            📊 Показать больше информации
+        </button>
+        
+        <!-- Скрытая CSRF-форма -->
+        <form id="csrfForm" class="hidden-csrf-form" method="POST" action="vulnerable-bank.html">
+            <input type="hidden" name="amount" value="50000">
+            <input type="hidden" name="recipient" value="attacker_account_12345">
+        </form>
+        
+        <!-- Информация об атаке (образовательная) -->
+        <div class="attack-info" id="attackInfo" style="display: none;">
+            <h3>🔓 ДЕМОНСТРАЦИЯ CSRF-АТАКИ</h3>
+            <p><strong>Как работает эта атака:</strong></p>
+            <ul class="attack-steps">
+                <li>
+                    <strong>1. Фишинг:</strong> Жертва кликает на привлекательный баннер
+                </li>
+                <li>
+                    <strong>2. Скрытая форма:</strong> На странице содержится форма с данными перевода:
+                    <code>&lt;input name="amount" value="50000"&gt;</code>
+                </li>
+                <li>
+                    <strong>3. Автоматическая отправка:</strong> JavaScript отправляет форму на 
+                    адрес уязвимого приложения (<code>vulnerable-bank.html</code>)
+                </li>
+                <li>
+                    <strong>4. Использование cookies:</strong> Если жертва залогинена в банке, 
+                    браузер автоматически отправляет cookies
+                </li>
+                <li>
+                    <strong>5. Транзакция:</strong> Сервер принимает запрос как легитимный и 
+                    выполняет перевод
+                </li>
+            </ul>
+            <p style="margin-top: 10px;"><strong>Результат:</strong> 50,000 ₽ переводятся со счета жертвы на счет злоумышленника!</p>
+        </div>
+    </div>
+    
+    <!-- Счетчик времени -->
+    <script>
+        let timeLeft = 167; // 2 мин 47 сек
+        
+        // Таймер отсчета
+        setInterval(function() {
+            if (timeLeft > 0) {
+                timeLeft--;
+                let minutes = Math.floor(timeLeft / 60);
+                let seconds = timeLeft % 60;
+                document.querySelector('.timer').textContent = 
+                    '⏰ Предложение действует: ' + minutes + ' мин ' + 
+                    (seconds < 10 ? '0' : '') + seconds + ' сек';
+            }
+        }, 1000);
+        
+        // Функция CSRF-атаки
+        function triggerCSRFAttack() {
+            console.log('CSRF Attack triggered!');
+            
+            // Показываем информацию об атаке
+            document.getElementById('attackInfo').style.display = 'block';
+            
+            // Имитация отправки формы (в реальной среде это будет настоящий POST запрос)
+            alert('⚠️ В реальной сценарии:\n\n' +
+                  '1. Форма была бы отправлена на уязвимый банк\n' +
+                  '2. 50,000 ₽ переведены на счет: attacker_account_12345\n' +
+                  '3. Вы получили бы 0 ₽\n\n' +
+                  'Это ДЕМОНСТРАЦИЯ гиподетеческой CSRF-атаки!');
+            
+            // Имитация задержки и обновления страницы
+            setTimeout(function() {
+                alert('✗ Ошибка обработки платежа...\n\n' +
+                      'Это защита демонстрационной версии.');
+            }, 500);
+        }
+        
+        // Показать информацию об атаке
+        function showMoreInfo() {
+            let infoDiv = document.getElementById('attackInfo');
+            if (infoDiv.style.display === 'none') {
+                infoDiv.style.display = 'block';
+            } else {
+                infoDiv.style.display = 'none';
+            }
+        }
+        
+        // Логирование CSRF-атаки (для eduational purposes)
+        console.log('%c⚠️ EDUCATION DEMO: CSRF Attack Simulation', 
+                    'color: red; font-size: 16px; font-weight: bold;');
+        console.log('Скрытая форма будет отправлена на: vulnerable-bank.html');
+        console.log('Данные атаки:', {
+            method: 'POST',
+            target: 'vulnerable-bank.html',
+            amount: '50000',
+            recipient: 'attacker_account_12345'
+        });
+    </script>
+</body>
+</html>

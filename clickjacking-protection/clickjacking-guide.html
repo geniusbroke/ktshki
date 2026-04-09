@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Защита от Clickjacking: X-Frame-Options vs CSP</title>
+</head>
+<body>
+    <h1>Защита от Clickjacking</h1>
+    <p><strong>Дата:</strong> 9 апреля 2026</p>
+
+    <!-- ЧАСТЬ 1: X-FRAME-OPTIONS -->
+    <h2>ЧАСТЬ 1: X-FRAME-OPTIONS</h2>
+
+    <h3>1. Admin Panel (DENY)</h3>
+    <p><strong>Заголовок:</strong> X-Frame-Options: DENY</p>
+    <p><strong>Результат:</strong> Страница НЕ может встраиваться ни в какой iframe</p>
+    <pre>app.get('/admin-panel', (req, res) => {
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.render('admin-panel.html');
+});</pre>
+
+    <h3>2. Public Widget (SAMEORIGIN)</h3>
+    <p><strong>Заголовок:</strong> X-Frame-Options: SAMEORIGIN</p>
+    <p><strong>Результат:</strong> Встраивание только с того же origin</p>
+    <pre>app.get('/public-widget', (req, res) => {
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.render('public-widget.html');
+});</pre>
+
+    <h3>3. Partner Widget (ALLOW-FROM)</h3>
+    <p><strong>Заголовок:</strong> X-Frame-Options: ALLOW-FROM http://trusted-partner.com</p>
+    <p><strong>Результат:</strong> Встраивание только с trusted-partner.com (УСТАРЕЛО!)</p>
+    <pre>app.get('/partner-widget', (req, res) => {
+    res.setHeader('X-Frame-Options', 'ALLOW-FROM http://trusted-partner.com');
+    res.render('partner-widget.html');
+});</pre>
+
+    <!-- ЧАСТЬ 2: CSP FRAME-ANCESTORS -->
+    <h2>ЧАСТЬ 2: CSP FRAME-ANCESTORS</h2>
+
+    <h3>1. Secure Dashboard (NONE)</h3>
+    <p><strong>Заголовок:</strong> Content-Security-Policy: frame-ancestors 'none'</p>
+    <p><strong>Результат:</strong> Полная защита от встраивания</p>
+    <pre>app.get('/secure-dashboard', (req, res) => {
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+    res.render('secure-dashboard.html');
+});</pre>
+
+    <h3>2. Embedded Content (MULTIPLE DOMAINS)</h3>
+    <p><strong>Заголовок:</strong> Content-Security-Policy: frame-ancestors 'self' http://trusted-partner.com http://allied-company.com</p>
+    <p><strong>Результат:</strong> Встраивание с нескольких доверенных доменов</p>
+    <pre>app.get('/embedded-content', (req, res) => {
+    res.setHeader('Content-Security-Policy',
+        "frame-ancestors 'self' http://trusted-partner.com http://allied-company.com");
+    res.render('embedded-content.html');
+});</pre>
+
+    <h3>3. Self Embedded (SELF)</h3>
+    <p><strong>Заголовок:</strong> Content-Security-Policy: frame-ancestors 'self'</p>
+    <p><strong>Результат:</strong> Встраивание только с того же origin</p>
+    <pre>app.get('/self-embedded', (req, res) => {
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+    res.render('self-embedded.html');
+});</pre>
+
+    <!-- ЧАСТЬ 3: СРАВНЕНИЕ -->
+    <h2>ЧАСТЬ 3: СРАВНЕНИЕ И АНАЛИЗ</h2>
+
+    <h3>Таблица сравнения</h3>
+    <table border="1">
+        <tr><th>Метод</th><th>X-Frame-Options</th><th>CSP frame-ancestors</th></tr>
+        <tr><td>Возраст</td><td>2009</td><td>2012</td></tr>
+        <tr><td>Поддержка</td><td>Все браузеры</td><td>Современные браузеры</td></tr>
+        <tr><td>Гибкость</td><td>Низкая (3 опции)</td><td>Высокая (несколько доменов)</td></tr>
+        <tr><td>ALLOW-FROM</td><td>Поддерживается</td><td>УСТАРЕЛО в современных браузерах</td></tr>
+        <tr><td>Рекомендация</td><td>Для IE</td><td>Для новых проектов</td></tr>
+    </table>
+
+    <h3>Совместимость с браузерами</h3>
+    <table border="1">
+        <tr><th>Браузер</th><th>X-Frame-Options</th><th>CSP frame-ancestors</th></tr>
+        <tr><td>Chrome 93+</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Firefox 87+</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Safari 15+</td><td>✓</td><td>✓</td></tr>
+        <tr><td>IE 10-11</td><td>✓</td><td>✗</td></tr>
+    </table>
+
+    <h3>Рекомендации</h3>
+    <ul>
+        <li><strong>Используйте оба метода:</strong> X-Frame-Options + CSP для максимальной защиты</li>
+        <li><strong>Для новых проектов:</strong> CSP frame-ancestors</li>
+        <li><strong>Для IE поддержки:</strong> X-Frame-Options</li>
+        <li><strong>Тестируйте:</strong> В разных браузерах и origin</li>
+    </ul>
+
+    <h3>Примеры кода</h3>
+
+    <h4>Express.js (оба метода)</h4>
+    <pre>app.use((req, res, next) => {
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+    next();
+});</pre>
+
+    <h4>PHP</h4>
+    <pre>header('X-Frame-Options: DENY');
+header("Content-Security-Policy: frame-ancestors 'none'");</pre>
+
+    <h4>Apache (.htaccess)</h4>
+    <pre>Header set X-Frame-Options "DENY"
+Header set Content-Security-Policy "frame-ancestors 'none'"</pre>
+
+    <h3>Тестирование</h3>
+    <ol>
+        <li>Создайте iframe с защищенной страницей</li>
+        <li>Проверьте, что iframe пустой</li>
+        <li>В консоли браузера должна быть ошибка</li>
+        <li>Используйте curl для проверки заголовков</li>
+    </ol>
+
+    <h3>Вывод</h3>
+    <p><strong>ЧАСТЬ 1:</strong> X-Frame-Options - простая защита (DENY, SAMEORIGIN, ALLOW-FROM)</p>
+    <p><strong>ЧАСТЬ 2:</strong> CSP frame-ancestors - гибкая защита (none, self, multiple domains)</p>
+    <p><strong>ЧАСТЬ 3:</strong> Используйте оба метода для максимальной защиты от clickjacking</p>
+
+    <footer>
+        <p><strong>Создано:</strong> 9 апреля 2026</p>
+        <p><strong>Уровень:</strong> Средний</p>
+    </footer>
+
+</body>
+</html>

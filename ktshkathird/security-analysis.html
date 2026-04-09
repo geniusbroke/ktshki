@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Анализ безопасности веб-приложений - 3 Уровня</title>
+</head>
+<body>
+    <h1>Анализ безопасности веб-приложений: 3 Уровня</h1>
+
+    <!-- ========================================
+         УРОВЕНЬ 1: ОБНАРУЖЕНИЕ УЯЗВИМОСТЕЙ
+         ======================================== -->
+
+    <h2>📋 УРОВЕНЬ 1: ОБНАРУЖЕНИЕ УЯЗВИМОСТЕЙ</h2>
+
+    <h3>❌ Уязвимый код (проблемы):</h3>
+    <pre><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+    &lt;title&gt;Панель управления&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+    &lt;button onclick="deleteAccount()"&gt;Удалить аккаунт&lt;/button&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+    </code></pre>
+
+    <h3>🔴 Найденные уязвимости:</h3>
+    <ol>
+        <li><strong>Отсутствие подтверждения действия</strong>
+            <ul>
+                <li>Пользователь может случайно кликнуть и удалить аккаунт</li>
+                <li>Нет диалога подтверждения</li>
+            </ul>
+        </li>
+
+        <li><strong>CSRF-уязвимость (Cross-Site Request Forgery)</strong>
+            <ul>
+                <li>Кнопка вызывает функцию без проверки источника запроса</li>
+                <li>Злоумышленник может создать страницу со скрытой формой</li>
+                <li>Если жертва посетит эту страницу, аккаунт будет удален</li>
+                <li>Нет CSRF-токена для проверки</li>
+            </ul>
+        </li>
+
+        <li><strong>Отсутствие аутентификации/авторизации</strong>
+            <ul>
+                <li>Нет проверки, залогинен ли пользователь</li>
+                <li>Нет проверки прав доступа</li>
+                <li>Любой может удалить чужой аккаунт</li>
+            </ul>
+        </li>
+
+        <li><strong>Небезопасный метод (GET vs POST)</strong>
+            <ul>
+                <li>Деструктивная операция используется через GET запрос</li>
+                <li>Можно через ссылку: &lt;img src="deleteAccount.php"&gt;</li>
+                <li>Браузер кэширует GET запросы</li>
+                <li>Нужно использовать POST/PUT/DELETE</li>
+            </ul>
+        </li>
+
+        <li><strong>Отсутствие логирования</strong>
+            <ul>
+                <li>Нет записи кто и когда удалил аккаунт</li>
+                <li>Невозможно отследить нежелательные действия</li>
+            </ul>
+        </li>
+
+        <li><strong>Инлайн JavaScript</strong>
+            <ul>
+                <li>onclick="deleteAccount()" уязвим для XSS атак</li>
+                <li>Функция может быть не определена или переписана</li>
+            </ul>
+        </li>
+
+        <li><strong>Отсутствие Rate Limiting</strong>
+            <ul>
+                <li>Можно отправить много запросов подряд</li>
+                <li>Атака перебором возможна</li>
+            </ul>
+        </li>
+    </ol>
+
+    <hr>
+
+    <!-- ========================================
+         УРОВЕНЬ 2: ЗАЩИТА ПРИЛОЖЕНИЯ
+         ======================================== -->
+
+    <h2>🛡️ УРОВЕНЬ 2: ЗАЩИТА ПРИЛОЖЕНИЯ</h2>
+
+    <h3>❌ Уязвимый код (Node.js/Express):</h3>
+    <pre><code>// Защитите это приложение
+app.get('/admin', (req, res) => {
+    res.render('admin-panel');
+});
+    </code></pre>
+
+    <h3>🔴 Проблемы в коде:</h3>
+    <ol>
+        <li><strong>Отсутствие аутентификации</strong>
+            <ul>
+                <li>Любой может посетить /admin</li>
+                <li>Нет проверки сессии/токена</li>
+                <li>Нет проверки пользователя</li>
+            </ul>
+        </li>
+
+        <li><strong>Отсутствие авторизации</strong>
+            <ul>
+                <li>Нет проверки ролей пользователя</li>
+                <li>Обычный пользователь может получить админ-панель</li>
+            </ul>
+        </li>
+
+        <li><strong>Использование GET для админ-панели</strong>
+            <ul>
+                <li>Деструктивные операции будут через GET</li>
+                <li>Уязвимо для CSRF</li>
+            </ul>
+        </li>
+
+        <li><strong>Отсутствие защиты от CSRF</strong>
+            <ul>
+                <li>Нет middleware для проверки токенов</li>
+                <li>Нет валидации источника запроса</li>
+            </ul>
+        </li>
+
+        <li><strong>Отсутствие логирования</strong>
+            <ul>
+                <li>Нет записи кто зашел в админ</li>
+                <li>Невозможно отследить подозрительную активность</li>
+            </ul>
+        </li>
+    </ol>
+
+    <h3>✅ Защищенный код (Node.js/Express):</h3>
+    <pre><code>// Middleware для проверки аутентификации
+const requireAuth = (req, res, next) => {
+    if (!req.session || !req.session.user) {
+        return res.status(401).json({ error: 'Не авторизирован' });
+    }
+    next();
+};
+
+// Middleware для проверки роли администратора
+const requireAdmin = (req, res, next) => {
+    if (!req.session.user.isAdmin) {
+        return res.status(403).json({ error: 'Недостаточно прав' });
+    }
+    next();
+};
+
+// Middleware для CSRF защиты
+const csrf = require('csurf');
+const csrfProtection = csrf({ cookie: false });
+
+// Session middleware
+const session = require('express-session');
+app.use(session({
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        secure: true,      // Только HTTPS
+        httpOnly: true,    // Недоступна для JavaScript
+        sameSite: 'Strict' // CSRF защита
+    }
+}));
+
+// Логирование
+const logger = require('winston');
+
+// Защищенный маршрут админ-панели
+app.get('/admin', 
+    requireAuth,           // Проверка аутентификации
+    requireAdmin,          // Проверка роли админа
+    csrfProtection,       // CSRF защита
+    (req, res) => {
+        // Логирование доступа
+        logger.info(`Админ-панель открыта пользователем: ${req.session.user.id}`);
+        
+        // Передаем CSRF токен в шаблон
+        res.render('admin-panel', {
+            csrfToken: req.csrfToken(),
+            user: req.session.user
+        });
+    }
+);
+
+// Маршрут для удаления аккаунта (защищен)
+app.delete('/api/account',
+    requireAuth,           // Проверка аутентификации
+    csrfProtection,       // CSRF защита
+    async (req, res) => {
+        try {
+            // Логирование попытки удаления
+            logger.warn(`Попытка удаления аккаунта: ${req.session.user.id}`);
+            
+            // Дополнительная проверка пароля
+            const passwordMatch = await verifyPassword(
+                req.body.password,
+                req.session.user.password
+            );
+            
+            if (!passwordMatch) {
+                logger.error(`Неверный пароль для удаления: ${req.session.user.id}`);
+                return res.status(401).json({ error: 'Неверный пароль' });
+            }
+            
+            // Удаляем аккаунт
+            await deleteUserAccount(req.session.user.id);
+            
+            // Очищаем сессию
+            req.session.destroy();
+            
+            // Логирование успешного удаления
+            logger.info(`Аккаунт удален: ${req.session.user.id}`);
+            
+            res.json({ success: true, message: 'Аккаунт удален' });
+        } catch (error) {
+            logger.error(`Ошибка при удалении: ${error.message}`);
+            res.status(500).json({ error: 'Ошибка сервера' });
+        }
+    }
+);
+    </code></pre>
+
+    <h3>✅ Защищенный HTML с CSRF токеном:</h3>
+    <pre><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+    &lt;title&gt;Панель управления&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+    &lt;h1&gt;Админ-панель&lt;/h1&gt;
+    &lt;button id="deleteBtn"&gt;Удалить аккаунт&lt;/button&gt;
+
+    &lt;script&gt;
+        // CSRF токен из сервера
+        const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+
+        document.getElementById('deleteBtn').addEventListener('click', function() {
+            // Подтверждение действия
+            if (!confirm('Вы уверены? Это действие необратимо!')) {
+                return;
+            }
+
+            // Запрос пароля при удалении
+            const password = prompt('Введите ваш пароль для подтверждения:');
+            if (!password) {
+                return;
+            }
+
+            // POST запрос с CSRF токеном
+            fetch('/api/account', {
+                method: 'DELETE',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': csrfToken  // Отправляем CSRF токен
+                },
+                body: JSON.stringify({ password: password })
+            })
+            .then(response => response.json())
+            .then(data => {
+                alert('Аккаунт успешно удален');
+                window.location.href = '/login';
+            })
+            .catch(error => {
+                alert('Ошибка: ' + error.message);
+            });
+        });
+    &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+    </code></pre>
+
+    <h3>🔒 Применены защиты:</h3>
+    <ul>
+        <li>✓ <strong>Аутентификация</strong> - проверка логина</li>
+        <li>✓ <strong>Авторизация</strong> - проверка ролей (админ)</li>
+        <li>✓ <strong>CSRF защита</strong> - токены для каждой операции</li>
+        <li>✓ <strong>HTTP методы</strong> - DELETE вместо GET</li>
+        <li>✓ <strong>Подтверждение</strong> - диалог confirm и ввод пароля</li>
+        <li>✓ <strong>Логирование</strong> - запись всех действий</li>
+        <li>✓ <strong>Session Security</strong> - httpOnly, Secure, SameSite</li>
+        <li>✓ <strong>Error Handling</strong> - обработка ошибок</li>
+    </ul>
+
+    <hr>
+
+    <!-- ========================================
+         УРОВЕНЬ 3: АУДИТ И РЕКОМЕНДАЦИИ
+         ======================================== -->
+
+    <h2>🔍 УРОВЕНЬ 3: АУДИТ И РЕКОМЕНДАЦИИ БЕЗОПАСНОСТИ</h2>
+
+    <h3>📊 Матрица уязвимостей (OWASP Top 10):</h3>
+
+    <table border="1">
+        <tr>
+            <th>Уязвимость</th>
+            <th>Описание</th>
+            <th>Риск</th>
+            <th>Решение</th>
+        </tr>
+        <tr>
+            <td>A01 - Broken Access Control</td>
+            <td>Отсутствие проверки прав доступа</td>
+            <td>КРИТИЧЕСКИЙ</td>
+            <td>Middleware для роли, проверка прав на каждый запрос</td>
+        </tr>
+        <tr>
+            <td>A02 - Cryptographic Failures</td>
+            <td>Пароли хранятся в открытом виде</td>
+            <td>КРИТИЧЕСКИЙ</td>
+            <td>bcrypt/argon2 для хеширования паролей</td>
+        </tr>
+        <tr>
+            <td>A03 - Injection</td>
+            <td>SQL Injection возможна</td>
+            <td>КРИТИЧЕСКИЙ</td>
+            <td>Parameterized queries, ORM (Sequelize, Mongoose)</td>
+        </tr>
+        <tr>
+            <td>A04 - Insecure Design</td>
+            <td>Отсутствие защиты по дизайну</td>
+            <td>ВЫСОКИЙ</td>
+            <td>CSRF токены, rate limiting, удаление не логируется</td>
+        </tr>
+        <tr>
+            <td>A05 - Security Misconfiguration</td>
+            <td>Небезопасная конфигурация Express</td>
+            <td>ВЫСОКИЙ</td>
+            <td>helmet.js для headers, отключить X-Powered-By</td>
+        </tr>
+        <tr>
+            <td>A07 - Cross-Site Scripting (XSS)</td>
+            <td>Инлайн onclick уязвим</td>
+            <td>ВЫСОКИЙ</td>
+            <td>Event listeners вместо onclick, sanitize input</td>
+        </tr>
+        <tr>
+            <td>A08 - Software and Data Integrity Failures</td>
+            <td>Нет валидации целостности данных</td>
+            <td>СРЕДНИЙ</td>
+            <td>Валидация на сервере, сигнатуры</td>
+        </tr>
+        <tr>
+            <td>A09 - Logging and Monitoring Failures</td>
+            <td>Нет логирования действий</td>
+            <td>СРЕДНИЙ</td>
+            <td>Winston/Morgan логирование, мониторинг</td>
+        </tr>
+    </table>
+
+    <h3>✅ Рекомендуемые улучшения безопасности:</h3>
+
+    <h4>1. Аутентификация и авторизация</h4>
+    <ul>
+        <li>Использовать JWT токены с коротким TTL</li>
+        <li>Refresh tokens для продления сессии</li>
+        <li>Multi-factor authentication (2FA)</li>
+        <li>OAuth2 интеграция (GitHub, Google)</li>
+        <li>Role-Based Access Control (RBAC)</li>
+    </ul>
+
+    <h4>2. Криптография</h4>
+    <ul>
+        <li>bcrypt/argon2 для хеширования паролей (не MD5!)</li>
+        <li>Пароли хранить только хеши</li>
+        <li>Использовать HTTPS везде</li>
+        <li>TLS 1.3+</li>
+        <li>Perfect Forward Secrecy (PFS)</li>
+    </ul>
+
+    <h4>3. Защита от CSRF</h4>
+    <ul>
+        <li>CSRF токены (csurf middleware)</li>
+        <li>SameSite cookies (лучше Strict)</li>
+        <li>Проверка Origin/Referer header</li>
+        <li>Двойная проверка токена</li>
+    </ul>
+
+    <h4>4. Защита от XSS</h4>
+    <ul>
+        <li>Content Security Policy (CSP) headers</li>
+        <li>Санитизация всех input данных</li>
+        <li>Экранирование вывода</li>
+        <li>Использовать template engines безопасно</li>
+    </ul>
+
+    <h4>5. Защита от SQL Injection</h4>
+    <ul>
+        <li>Parameterized queries / Prepared statements</li>
+        <li>ORM (Sequelize, TypeORM, Mongoose)</li>
+        <li>Input validation и whitelist</li>
+        <li>Минимальные права БД user</li>
+    </ul>
+
+    <h4>6. Rate Limiting и DDoS защита</h4>
+    <ul>
+        <li>express-rate-limit middleware</li>
+        <li>Ограничить попытки входа</li>
+        <li>Progressive delays при частых запросах</li>
+        <li>Cloudflare/WAF для DDoS</li>
+    </ul>
+
+    <h4>7. Логирование и мониторинг</h4>
+    <ul>
+        <li>Winston/Morgan для логирования</li>
+        <li>Логировать все операции безопасности</li>
+        <li>ELK stack для анализа логов</li>
+        <li>Alerts при подозрительной активности</li>
+        <li>Audit trail для всех действий</li>
+    </ul>
+
+    <h4>8. API Security</h4>
+    <ul>
+        <li>API Key / Bearer Token авторизация</li>
+        <li>Версионирование API</li>
+        <li>Rate limiting на API endpoint</li>
+        <li>Input validation и sanitization</li>
+        <li>CORS правильно настроить</li>
+    </ul>
+
+    <h4>9. Infrastructure</h4>
+    <ul>
+        <li>Использовать helmet.js для безопасных headers</li>
+        <li>HSTS для HTTPS</li>
+        <li>X-Frame-Options против clickjacking</li>
+        <li>X-Content-Type-Options против sniffing</li>
+        <li>Регулярные security patches</li>
+    </ul>
+
+    <h4>10. Тестирование безопасности</h4>
+    <ul>
+        <li>OWASP ZAP / Burp Suite для тестирования</li>
+        <li>Penetration testing</li>
+        <li>Unit тесты на безопасность</li>
+        <li>Статический анализ кода (SonarQube)</li>
+        <li>Зависимости на уязвимости (npm audit)</li>
+    </ul>
+
+    <h3>📋 Чек-лист безопасности:</h3>
+    <ul>
+        <li>[ ] Все пароли хешированы bcrypt/argon2</li>
+        <li>[ ] Используется HTTPS везде</li>
+        <li>[ ] CSRF токены на все POST/PUT/DELETE</li>
+        <li>[ ] Аутентификация и авторизация на каждом route</li>
+        <li>[ ] SameSite=Strict на cookies</li>
+        <li>[ ] httpOnly флаг на cookies</li>
+        <li>[ ] CSP headers установлены</li>
+        <li>[ ] Rate limiting включен</li>
+        <li>[ ] Логирование всех операций</li>
+        <li>[ ] Input validation везде</li>
+        <li>[ ] Санитизация output</li>
+        <li>[ ] Error messages не выдают информацию</li>
+        <li>[ ] npm audit - нет критических уязвимостей</li>
+        <li>[ ] CORS правильно настроен</li>
+        <li>[ ] Session timeout установлен</li>
+    </ul>
+
+    <h3>🎯 Выводы:</h3>
+    <p><strong>Уровень 1 (Обнаружение):</strong> Найдены 7 основных уязвимостей в клиентской части</p>
+    <p><strong>Уровень 2 (Защита):</strong> Реализована полная защита с CSRF, аутентификацией, авторizацией, логированием</p>
+    <p><strong>Уровень 3 (Аудит):</strong> Даны рекомендации по OWASP Top 10 и best practices для production</p>
+
+    <hr>
+
+    <h2>🔧 Демонстрация CSRF атаки (Образовательная)</h2>
+
+    <h3>Как работает уязвимый код:</h3>
+    <pre><code>&lt;!-- Файл на сайте злоумышленника --&gt;
+&lt;html&gt;
+&lt;body&gt;
+    &lt;img src="https://banksite.com/deleteAccount" /&gt;
+    &lt;!-- Когда жертва откроет эту страницу и она залогинена в банке,
+         браузер отправит запрос на удаление аккаунта с её cookies! --&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+    </code></pre>
+
+    <h3>Почему защита срабатывает:</h3>
+    <pre><code>&lt;!-- Злоумышленник не может узнать CSRF токен --&gt;
+&lt;!-- Токен генерируется на сервере и хранится в session --&gt;
+&lt;!-- Если токена нет в запросе - сервер отклонит запрос --&gt;
+&lt;!-- SameSite=Strict не позволит отправить cookies с другого сайта --&gt;
+    </code></pre>
+
+    <hr>
+
+    <footer>
+        <p><strong>Создано:</strong> 9 апреля 2026</p>
+        <p><strong>Уровень:</strong> Начинающий → Средний</p>
+        <p><strong>Время обучения:</strong> ~30 минут для понимания</p>
+    </footer>
+
+</body>
+</html>

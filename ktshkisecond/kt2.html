@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Защищенный Банковский Портал - CSRF Protection Demo</title>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏦 SecureBank</h1>
+            <p style="color: #666; font-size: 14px;">Защищенная версия с CSRF-защитой</p>
+            <div class="security-status">
+                <span class="status-icon">🔒</span>
+                <span>Защита АКТИВНА</span>
+            </div>
+        </div>
+        
+        <div class="security-badge">
+            <h3>✓ Система защиты включена</h3>
+            <ul class="protection-list">
+                <li>CSRF-токены (SameSite + проверка)</li>
+                <li>Валидация источника запроса</li>
+                <li>Защита cookies (SameSite=Strict)</li>
+                <li>Обновление токена после операции</li>
+                <li>Предотвращение повторной отправки</li>
+            </ul>
+        </div>
+        
+        <div class="balance-section">
+            <div class="balance-label">Ваш баланс</div>
+            <div class="balance" id="balance">50,000 ₽</div>
+        </div>
+        
+        <div class="form-section">
+            <h3>💸 Перевод денег (Защищенная форма)</h3>
+            
+            <div class="csrf-token-info">
+                <strong>🔐 CSRF-токен сессии:</strong><br>
+                <div class="token-display" id="tokenDisplay">Генерируется...</div>
+                <div style="margin-top: 5px; font-size: 10px; color: #999;">
+                    Токен обновляется после каждой операции
+                </div>
+            </div>
+            
+            <form id="transferForm" method="POST" action="process_transfer_secure.php">
+                <input type="hidden" id="csrfToken" name="csrf_token" value="">
+                
+                <div class="form-group">
+                    <label for="amount">Сумма перевода *</label>
+                    <input type="number" id="amount" name="amount" placeholder="Введите сумму" 
+                           min="1" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="recipient">Счет получателя *</label>
+                    <input type="text" id="recipient" name="recipient" 
+                           placeholder="Номер счета получателя" required>
+                </div>
+                
+                <button type="submit" class="btn-transfer">Отправить перевод</button>
+                
+                <div class="validation-status" id="validationStatus"></div>
+            </form>
+            
+            <div class="security-notice">
+                <strong>🛡️ Механизмы защиты:</strong>
+                ✓ CSRF-токен проверяется перед выполнением<br>
+                ✓ Токен уникален для каждой сессии<br>
+                ✓ Cookies защищены SameSite=Strict<br>
+                ✓ Невозможна скрытая отправка формы<br>
+                ✓ Защита от replay-атак
+            </div>
+        </div>
+        
+        <div class="history-section">
+            <h3>📋 История операций</h3>
+            <div id="transactionHistory">
+                <div class="no-transactions">Операции отсутствуют</div>
+            </div>
+        </div>
+        
+        <div style="margin-top: 20px; padding: 15px; background: #f9f9f9; border-radius: 5px; border-left: 4px solid #00b894;">
+            <strong style="color: #00b894;">ℹ️ Образовательная информация:</strong>
+            <div style="font-size: 12px; color: #666; margin-top: 8px; line-height: 1.5;">
+                <p><strong>Что такое CSRF?</strong> Cross-Site Request Forgery - атака, при которой 
+                    с другого сайта отправляется запрос от имени пользователя.</p>
+                
+                <p style="margin-top: 8px;"><strong>Как работает защита:</strong></p>
+                <ol style="margin-left: 15px; margin-top: 5px;">
+                    <li>Сервер генерирует уникальный токен при загрузке страницы</li>
+                    <li>Токен сохраняется в session и отправляется в форме</li>
+                    <li>При отправке формы проверяется совпадение токенов</li>
+                    <li>Если токены не совпадают, запрос отклоняется</li>
+                    <li>После успешной операции токен обновляется</li>
+                </ol>
+                
+                <p style="margin-top: 8px;"><strong>Почему это работает?</strong> Злоумышленник 
+                    не может узнать значение токена (он генерируется случайно), поэтому не может 
+                    создать валидный запрос со своего сайта.</p>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // ========================================
+        // СИСТЕМА УПРАВЛЕНИЯ CSRF-ТОКЕНАМИ
+        // ========================================
+        
+        /**
+         * Генерирует криптографически стойкий токен
+         * @returns {string} Возвращает 32-символьный токен
+         */
+        function generateCSRFToken() {
+            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+            let token = '';
+            const array = new Uint8Array(32);
+            crypto.getRandomValues(array);
+            
+            for (let i = 0; i < array.length; i++) {
+                token += chars[array[i] % chars.length];
+            }
+            return token;
+        }
+        
+        /**
+         * Инициализирует CSRF-токен при загрузке страницы
+         */
+        function initializeCSRFToken() {
+            let token = sessionStorage.getItem('csrfToken');
+            
+            if (!token) {
+                token = generateCSRFToken();
+                sessionStorage.setItem('csrfToken', token);
+                console.log('✓ Новый CSRF-токен генерирован:', token);
+            } else {
+                console.log('✓ CSRF-токен восстановлен из сессии:', token);
+            }
+            
+            // Устанавливаем токен в форму и отображаем его
+            document.getElementById('csrfToken').value = token;
+            updateTokenDisplay(token);
+        }
+        
+        /**
+         * Обновляет отображение текущего токена
+         */
+        function updateTokenDisplay(token) {
+            document.getElementById('tokenDisplay').textContent = token;
+        }
+        
+        /**
+         * Обновляет CSRF-токен (после успешной операции)
+         */
+        function refreshCSRFToken() {
+            const newToken = generateCSRFToken();
+            sessionStorage.setItem('csrfToken', newToken);
+            document.getElementById('csrfToken').value = newToken;
+            updateTokenDisplay(newToken);
+            console.log('✓ CSRF-токен обновлен:', newToken);
+        }
+        
+        /**
+         * Проверяет валидность CSRF-токена
+         * @param {string} tokenFromForm Токен из формы
+         * @returns {boolean} true если токен валидный
+         */
+        function validateCSRFToken(tokenFromForm) {
+            const storedToken = sessionStorage.getItem('csrfToken');
+            
+            if (!storedToken) {
+                console.error('✗ ОШИБКА: Токен в сессии не найден');
+                return false;
+            }
+            
+            if (tokenFromForm !== storedToken) {
+                console.error('✗ ОШИБКА: Токены не совпадают', {
+                    expected: storedToken,
+                    received: tokenFromForm
+                });
+                return false;
+            }
+            
+            console.log('✓ CSRF-токен валиден');
+            return true;
+        }
+        
+        // ========================================
+        // ОБРАБОТКА ФОРМЫ С ЗАЩИТОЙ
+        // ========================================
+        
+        document.getElementById('transferForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const amount = document.getElementById('amount').value;
+            const recipient = document.getElementById('recipient').value;
+            const tokenFromForm = document.getElementById('csrfToken').value;
+            const validationDiv = document.getElementById('validationStatus');
+            
+            console.log('📤 Попытка отправки формы...');
+            
+            // Шаг 1: Проверяем обязательные поля
+            if (!amount || !recipient) {
+                showValidationError('Пожалуйста, заполните все поля');
+                return;
+            }
+            
+            // Шаг 2: Проверяем CSRF-токен (КРИТИЧЕСКАЯ ЗАЩИТА!)
+            if (!validateCSRFToken(tokenFromForm)) {
+                showValidationError('✗ ОШИБКА БЕЗОПАСНОСТИ: CSRF-токен невалиден!');
+                logSuspiciousActivity('CSRF-атака была предотвращена!', {
+                    timestamp: new Date().toISOString(),
+                    amount: amount,
+                    recipient: recipient
+                });
+                return;
+            }
+            
+            // Шаг 3: Проверяем корректность суммы
+            if (parseInt(amount) <= 0 || parseInt(amount) > 50000) {
+                showValidationError('Сумма должна быть от 1 до 50,000 ₽');
+                return;
+            }
+            
+            // Шаг 4: Проверяем формат счета
+            if (!/^[0-9]{10,}$/.test(recipient.replace(/-/g, ''))) {
+                showValidationError('Некорректный номер счета. Используйте цифры.');
+                return;
+            }
+            
+            // ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ - выполняем операцию
+            showValidationSuccess('✓ CSRF-токен проверен. Операция безопасна!');
+            
+            // Обновляем баланс (имитация)
+            const currentBalance = parseInt(document.getElementById('balance').textContent.replace(/\D/g, ''));
+            const newBalance = currentBalance - parseInt(amount);
+            document.getElementById('balance').textContent = newBalance.toLocaleString('ru-RU') + ' ₽';
+            
+            // Добавляем в историю
+            addTransaction(amount, recipient, 'success');
+            
+            // ОБНОВЛЯЕМ CSRF-ТОКЕН (защита от повторной отправки)
+            refreshCSRFToken();
+            
+            // Очищаем форму
+            this.reset();
+            
+            alert('✓ Перевод выполнен безопасно!\n\n' +
+                  'Сумма: ' + amount + ' ₽\n' +
+                  'Получатель: ' + recipient + '\n\n' +
+                  'CSRF-токен обновлен для следующей операции.');
+            
+            // Очищаем сообщение об ошибке через 3 секунды
+            setTimeout(function() {
+                validationDiv.className = 'validation-status';
+                validationDiv.textContent = '';
+            }, 3000);
+        });
+        
+        /**
+         * Показывает ошибку валидации
+         */
+        function showValidationError(message) {
+            const validationDiv = document.getElementById('validationStatus');
+            validationDiv.className = 'validation-status error';
+            validationDiv.textContent = message;
+        }
+        
+        /**
+         * Показывает успешную валидацию
+         */
+        function showValidationSuccess(message) {
+            const validationDiv = document.getElementById('validationStatus');
+            validationDiv.className = 'validation-status success';
+            validationDiv.textContent = message;
+        }
+        
+        /**
+         * Добавляет транзакцию в историю
+         */
+        function addTransaction(amount, recipient, status = 'success') {
+            const historyDiv = document.getElementById('transactionHistory');
+            
+            // Если это первая операция, очищаем "нет операций"
+            if (historyDiv.querySelector('.no-transactions')) {
+                historyDiv.innerHTML = '';
+            }
+            
+            const transaction = document.createElement('div');
+            transaction.className = 'transaction ' + status;
+            
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('ru-RU');
+            
+            const statusIcon = status === 'success' ? '✓' : '✗';
+            
+            transaction.innerHTML = `
+                <strong>${statusIcon} Перевод: -${amount} ₽</strong><br>
+                Получатель: ${recipient}<br>
+                <span class="transaction-time">${timeStr}</span>
+            `;
+            
+            historyDiv.insertBefore(transaction, historyDiv.firstChild);
+        }
+        
+        /**
+         * Логирует подозрительную активность
+         */
+        function logSuspiciousActivity(message, data) {
+            console.error('%c⚠️ ПОПЫТКА АТАКИ ПРЕДОТВРАЩЕНА!', 
+                         'color: red; font-size: 14px; font-weight: bold;');
+            console.error('Сообщение:', message);
+            console.error('Данные:', data);
+            
+            // Добавляем в историю как ошибку
+            if (data.amount && data.recipient) {
+                addTransaction(data.amount, data.recipient, 'error');
+            }
+        }
+        
+        // ========================================
+        // ИНИЦИАЛИЗАЦИЯ
+        // ========================================
+        
+        // Инициализируем токен при загрузке страницы
+        window.addEventListener('DOMContentLoaded', function() {
+            initializeCSRFToken();
+            console.log('%c🔒 SecureBank инициализирован с CSRF-защитой', 
+                       'color: green; font-size: 12px; font-weight: bold;');
+            console.log('Session Storage:', sessionStorage.getItem('csrfToken'));
+        });
+        
+        // Демонстрация механизма защиты в консоли
+        console.log('%c═══════════════════════════════════════', 'color: green;');
+        console.log('%c🛡️ ДЕМОНСТРАЦИЯ CSRF-ЗАЩИТЫ', 'color: green; font-size: 14px; font-weight: bold;');
+        console.log('%c═══════════════════════════════════════', 'color: green;');
+        console.log('Как работает защита:');
+        console.log('1️⃣  При загрузке генерируется уникальный CSRF-токен');
+        console.log('2️⃣  Токен хранится в SessionStorage браузера');
+        console.log('3️⃣  При отправке формы проверяется совпадение токенов');
+        console.log('4️⃣  После успешной операции токен обновляется');
+        console.log('5️⃣  Атака с другого сайта невозможна (нельзя узнать токен)');
+        console.log('%c═══════════════════════════════════════', 'color: green;');
+    </script>
+</body>
+</html>

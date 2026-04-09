@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Безопасная работа с API</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        form { margin-bottom: 20px; padding: 10px; border: 1px solid #ccc; }
+        button { margin: 5px; padding: 10px; }
+        #profile { margin-top: 20px; padding: 10px; background: #f0f0f0; }
+    </style>
+</head>
+<body>
+    <h1>Задача 1: Интерфейс для работы с API</h1>
+    <p>Дата: 9 апреля 2026</p>
+
+    <!-- Форма регистрации -->
+    <form id="registerForm">
+        <h3>Регистрация</h3>
+        <input type="text" id="regUsername" placeholder="Имя пользователя" required>
+        <input type="email" id="regEmail" placeholder="Email" required>
+        <input type="password" id="regPassword" placeholder="Пароль" required>
+        <button type="submit">Зарегистрироваться</button>
+    </form>
+
+    <!-- Форма входа -->
+    <form id="loginForm">
+        <h3>Вход</h3>
+        <input type="text" id="loginUsername" placeholder="Имя пользователя" required>
+        <input type="password" id="loginPassword" placeholder="Пароль" required>
+        <button type="submit">Войти</button>
+    </form>
+
+    <!-- Кнопки для аутентифицированных пользователей -->
+    <div id="userActions" style="display: none;">
+        <button id="getProfileBtn">Получить профиль</button>
+        <button id="logoutBtn">Выйти</button>
+    </div>
+
+    <!-- Отображение профиля -->
+    <div id="profile"></div>
+
+    <script>
+        // Задача 2: SafeAPI класс
+        class SafeAPI {
+            constructor(baseURL) {
+                this.baseURL = baseURL; // HTTPS URL, например https://localhost:3000/api
+                this.maxRetries = 3;
+            }
+
+            // Вспомогательный метод для запросов с retry
+            async _fetchWithRetry(url, options, retries = 0) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        if (response.status === 401) {
+                            this.logout(); // Автоматический выход при истечении сессии
+                            throw new Error('Сессия истекла');
+                        }
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                    return await response.json();
+                } catch (error) {
+                    if (retries < this.maxRetries && (error.name === 'TypeError' || error.message.includes('fetch'))) {
+                        console.log(`Повторная попытка ${retries + 1}/${this.maxRetries}`);
+                        return this._fetchWithRetry(url, options, retries + 1);
+                    }
+                    throw error;
+                }
+            }
+
+            // Регистрация с защитой от повторной отправки
+            async register(userData) {
+                const form = document.getElementById('registerForm');
+                const submitBtn = form.querySelector('button');
+                submitBtn.disabled = true;
+
+                try {
+                    const response = await this._fetchWithRetry(`${this.baseURL}/register`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(userData),
+                        credentials: 'include' // Для cookies
+                    });
+                    alert('Регистрация успешна!');
+                    return response;
+                } finally {
+                    submitBtn.disabled = false;
+                }
+            }
+
+            // Вход с обработкой ошибок
+            async login(credentials) {
+                const form = document.getElementById('loginForm');
+                const submitBtn = form.querySelector('button');
+                submitBtn.disabled = true;
+
+                try {
+                    const response = await this._fetchWithRetry(`${this.baseURL}/login`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(credentials),
+                        credentials: 'include'
+                    });
+                    document.getElementById('userActions').style.display = 'block';
+                    alert('Вход выполнен!');
+                    return response;
+                } finally {
+                    submitBtn.disabled = false;
+                }
+            }
+
+            // Получение профиля с автоматическим обновлением токена
+            async getProfile() {
+                try {
+                    const response = await this._fetchWithRetry(`${this.baseURL}/profile`, {
+                        method: 'GET',
+                        credentials: 'include'
+                    });
+                    document.getElementById('profile').innerHTML = `<h3>Профиль:</h3><pre>${JSON.stringify(response, null, 2)}</pre>`;
+                    return response;
+                } catch (error) {
+                    if (error.message.includes('401')) {
+                        alert('Сессия истекла. Выполните вход заново.');
+                    } else {
+                        alert(`Ошибка получения профиля: ${error.message}`);
+                    }
+                    throw error;
+                }
+            }
+
+            // Безопасный выход
+            async logout() {
+                try {
+                    await this._fetchWithRetry(`${this.baseURL}/logout`, {
+                        method: 'POST',
+                        credentials: 'include'
+                    });
+                } catch (error) {
+                    console.error('Ошибка при выходе:', error);
+                } finally {
+                    document.getElementById('userActions').style.display = 'none';
+                    document.getElementById('profile').innerHTML = '';
+                    alert('Выход выполнен');
+                }
+            }
+
+            // Автоматическое обновление токена (вызывается при 401)
+            async refreshToken() {
+                try {
+                    await this._fetchWithRetry(`${this.baseURL}/refresh`, {
+                        method: 'POST',
+                        credentials: 'include'
+                    });
+                    console.log('Токен обновлен');
+                } catch (error) {
+                    console.error('Не удалось обновить токен:', error);
+                    this.logout();
+                }
+            }
+        }
+
+        // Инициализация API
+        const api = new SafeAPI('https://localhost:3000/api'); // Локальный HTTPS сервер
+
+        // Обработчики форм
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const userData = {
+                username: document.getElementById('regUsername').value,
+                email: document.getElementById('regEmail').value,
+                password: document.getElementById('regPassword').value
+            };
+            try {
+                await api.register(userData);
+                e.target.reset();
+            } catch (error) {
+                alert(`Ошибка регистрации: ${error.message}`);
+            }
+        });
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const credentials = {
+                username: document.getElementById('loginUsername').value,
+                password: document.getElementById('loginPassword').value
+            };
+            try {
+                await api.login(credentials);
+                e.target.reset();
+            } catch (error) {
+                alert(`Ошибка входа: ${error.message}`);
+            }
+        });
+
+        document.getElementById('getProfileBtn').addEventListener('click', async () => {
+            try {
+                await api.getProfile();
+            } catch (error) {
+                // Ошибка уже обработана в методе
+            }
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            await api.logout();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Уязвимый Банковский Портал - CSRF Demo</title>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1> Bank</h1>
+            <p style="color: #666; font-size: 14px;">Демонстрация CSRF-уязвимости</p>
+        </div>
+        
+        <div class="vulnerability-warning">
+            УЯЗВИМОСТЬ: Версия БЕЗ защиты от CSRF-атак!
+        </div>
+        
+        <div class="balance-section">
+            <div class="balance-label">Ваш баланс</div>
+            <div class="balance" id="balance">50,000 ₽</div>
+        </div>
+        
+        <div class="form-section">
+            <h3>💸 Перевод денег</h3>
+            <form id="transferForm" method="POST" action="process_transfer.php">
+                <div class="form-group">
+                    <label for="amount">Сумма перевода *</label>
+                    <input type="number" id="amount" name="amount" placeholder="Введите сумму" 
+                           min="1" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="recipient">Счет получателя *</label>
+                    <input type="text" id="recipient" name="recipient" 
+                           placeholder="Номер счета получателя" required>
+                </div>
+                
+                <button type="submit" class="btn-transfer">Отправить перевод</button>
+            </form>
+            
+            <div class="csrf-info">
+                <strong>🔓 Проблемы безопасности:</strong>
+                ✗ Нет CSRF-токена<br>
+                ✗ Нет проверки источника запроса<br>
+                ✗ Cookies не защищены (SameSite отсутствует)<br>
+                ✗ Нет валидации источника
+            </div>
+        </div>
+        
+        <div class="history-section">
+            <h3>📋 История операций</h3>
+            <div id="transactionHistory">
+                <div class="no-transactions">Операции отсутствуют</div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Имитация обработки формы
+        document.getElementById('transferForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const amount = document.getElementById('amount').value;
+            const recipient = document.getElementById('recipient').value;
+            
+            if (!amount || !recipient) {
+                alert('Пожалуйста, заполните все поля');
+                return;
+            }
+            
+            // Обновляем баланс (имитация)
+            const currentBalance = parseInt(document.getElementById('balance').textContent.replace(/\D/g, ''));
+            const newBalance = currentBalance - parseInt(amount);
+            document.getElementById('balance').textContent = newBalance.toLocaleString('ru-RU') + ' ₽';
+            
+            // Добавляем в историю
+            addTransaction(amount, recipient);
+            
+            // Очищаем форму
+            this.reset();
+            
+            alert('✓ Перевод выполнен!\n\nСумма: ' + amount + ' ₽\nПолучатель: ' + recipient);
+        });
+        
+        function addTransaction(amount, recipient) {
+            const historyDiv = document.getElementById('transactionHistory');
+            
+            // Если это первая операция, очищаем "нет операций"
+            if (historyDiv.querySelector('.no-transactions')) {
+                historyDiv.innerHTML = '';
+            }
+            
+            const transaction = document.createElement('div');
+            transaction.className = 'transaction';
+            
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('ru-RU');
+            
+            transaction.innerHTML = `
+                <strong>Перевод: -${amount} ₽</strong><br>
+                Получатель: ${recipient}<br>
+                <span class="transaction-time">${timeStr}</span>
+            `;
+            
+            historyDiv.insertBefore(transaction, historyDiv.firstChild);
+        }
+    </script>
+</body>
+</html>
